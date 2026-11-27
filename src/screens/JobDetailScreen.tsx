@@ -22,16 +22,21 @@ type Props = NativeStackScreenProps<RootStackParamList, 'JobDetail'>;
 
 export default function JobDetailScreen({ route }: Props) {
   const { t } = useLang();
-  const { jobId } = route.params;
-  const [j, setJ] = useState<Job | null>(null);
+  const { jobId, job: seeded } = route.params;
+  const [j, setJ] = useState<Job | null>(seeded ?? null);
+  const [err, setErr] = useState<string | null>(null);
   const [log, setLog] = useState<string | null>(null);
   const [busy, setBusy] = useState<'replace' | 'retry' | 'cancel' | 'preflight' | 'accept' | null>(null);
 
+  // Seed the screen from the job object we already had on the list, then keep polling the server
+  // detail endpoint to live-update. If that endpoint is unavailable (or the job is gone), we keep
+  // the last-known state instead of hiding behind an endless spinner.
   const load = useCallback(async () => {
     try {
       setJ(await job(jobId));
-    } catch {
-      /* keep last */
+      setErr(null);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
     }
   }, [jobId]);
 
@@ -70,6 +75,7 @@ export default function JobDetailScreen({ route }: Props) {
   };
 
   if (!j) {
+    if (err) return <Text style={styles.err}>{t('jd_load_err')}: {err}</Text>;
     return <ActivityIndicator style={{ marginTop: 80 }} color={C.accent} />;
   }
 
@@ -135,6 +141,7 @@ function ActionButton({
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: C.bg },
+  err: { color: C.bad, fontSize: 13.5, marginTop: 80, paddingHorizontal: 24, textAlign: 'center' },
   body: { padding: 16, paddingTop: 4 },
   id: { color: C.accent, fontSize: 13, fontWeight: '700' },
   title: { color: C.text, fontSize: 18, fontWeight: '700', marginTop: 4 },

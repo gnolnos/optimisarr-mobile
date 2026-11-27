@@ -114,8 +114,12 @@ export default function WorkersScreen() {
               <Text style={styles.meta}>
                 {t('wk_busy')} {item.activeJobs.map((a) => baseName(a.relativePath)).join(', ')}
               </Text>
-            ) : (
-              <Text style={styles.meta}>{t('wk_idle')}: {item.cpuBusyFraction != null ? Math.round(item.cpuBusyFraction * 100) + '% CPU' : 'n/a'}</Text>
+            ) : null}
+            {(item.cpuBusyFraction != null || item.gpuBusyFraction != null) && (
+              <View style={styles.loadBox}>
+                <LoadMeter label="CPU" value={item.cpuBusyFraction} color={C.accent} />
+                <LoadMeter label="GPU" value={item.gpuBusyFraction} color={C.muted} />
+              </View>
             )}
             <View style={styles.row2}>
               <Pressable style={[styles.btn, styles.warnBtn]} onPress={() => setDrain(item)}>
@@ -128,6 +132,22 @@ export default function WorkersScreen() {
           </View>
         )}
       />
+    </View>
+  );
+}
+
+// CPU/GPU load meters, mirroring the web WorkersPanel: a coloured bar plus the rounded percentage.
+// The busier a worker gets the fuller the bar; a null value hides its meter (no sensor on that OS).
+function LoadMeter({ label, value, color }: { label: string; value: number | null | undefined; color: string }) {
+  if (value == null) return null;
+  const pct = Math.round(value * 100);
+  return (
+    <View style={styles.meterRow}>
+      <Text style={styles.meterLabel}>{label}</Text>
+      <View style={styles.meterTrack}>
+        <View style={[styles.meterFill, { width: `${Math.max(2, Math.min(100, pct))}%`, backgroundColor: color }]} />
+      </View>
+      <Text style={styles.meterVal}>{pct}%</Text>
     </View>
   );
 }
@@ -173,6 +193,12 @@ const styles = StyleSheet.create({
   meta: { color: C.muted, fontSize: 12.5, marginTop: 5 },
   meta2: { color: C.muted, fontSize: 12, marginTop: 4 },
   row2: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  loadBox: { marginTop: 8, gap: 4 },
+  meterRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  meterLabel: { color: C.muted, fontSize: 11, fontWeight: '700', width: 34 },
+  meterTrack: { flex: 1, height: 6, backgroundColor: C.border, borderRadius: 3, overflow: 'hidden' },
+  meterFill: { height: 6, borderRadius: 3 },
+  meterVal: { color: C.text, fontSize: 11.5, fontWeight: '700', width: 44, textAlign: 'right' },
   btn: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, alignItems: 'center' },
   approveBtn: { backgroundColor: C.good },
   warnBtn: { backgroundColor: C.warn, flex: 1 },

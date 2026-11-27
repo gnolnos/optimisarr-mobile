@@ -22,7 +22,7 @@ export default function JobsScreen({ navigation }: JobsScreenProps) {
         refreshControl={<RefreshControl refreshing={false} onRefresh={refresh} tintColor={C.muted} />}
         ListEmptyComponent={<Text style={styles.empty}>{t('jobs_empty')}</Text>}
         renderItem={({ item }) => (
-          <JobRow job={item} t={t} onPress={() => navigation.navigate('JobDetail', { jobId: item.id })} />
+          <JobRow job={item} t={t} onPress={() => navigation.navigate('JobDetail', { jobId: item.id, job: item })} />
         )}
       />
       <Text style={styles.banner}>{mode === 'signalr' ? '● live' : mode === 'poll' ? '◌ poll' : 'off'}</Text>

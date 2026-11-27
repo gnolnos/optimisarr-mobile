@@ -33,6 +33,7 @@ const DICT = {
     jd_preflight: 'Duyệt dung lượng',
     jd_accept: 'Chấp nhận dưới target',
     jd_log: 'Xem log',
+    jd_load_err: 'Không tải được chi tiết job',
     jd_replace: 'Replace nguyên bản',
     log_ffmpeg: 'Log (FFmpeg)',
     // approve
@@ -42,6 +43,7 @@ const DICT = {
     ap_compare: 'So sánh A/B',
     ab_original: 'Bản gốc',
     ab_encoded: 'Bản đã mã hoá',
+    ab_err: 'Không tải được nguồn phát A/B',
     // workers
     wk_pair_title: 'Ghép worker mới',
     wk_gen: '+ Tạo mã ghép',
@@ -129,6 +131,7 @@ const DICT = {
     jd_preflight: 'Approve size preflight',
     jd_accept: 'Accept below target',
     jd_log: 'View log',
+    jd_load_err: 'Could not load job detail',
     jd_replace: 'Replace original',
     log_ffmpeg: 'Log (FFmpeg)',
     ap_none: 'Nothing waiting for your decision.',
@@ -137,6 +140,7 @@ const DICT = {
     ap_compare: 'A/B compare',
     ab_original: 'Original',
     ab_encoded: 'Encoded',
+    ab_err: 'Could not load A/B playback sources',
     wk_pair_title: 'Pair a new worker',
     wk_gen: '+ Create pairing code',
     wk_cancel_code: 'Cancel code',

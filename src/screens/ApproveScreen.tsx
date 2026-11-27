@@ -103,11 +103,13 @@ function ApproveCard({
   onToggleCompare: () => void;
 }) {
   const [sources, setSources] = useState<{ orig: StreamSource; enc: StreamSource } | null>(null);
+  const [srcErr, setSrcErr] = useState<string | null>(null);
 
   // Load the two streamable URLs only while this card's panel is the open one; closing it drops
   // them (the players unmount and release) instead of keeping a socket open per pending item.
   useEffect(() => {
     if (!open) return;
+    setSrcErr(null);
     let alive = true;
     void Promise.all([
       replacementStreamSource(item.id, 'original'),
@@ -116,7 +118,9 @@ function ApproveCard({
       .then(([orig, enc]) => {
         if (alive) setSources({ orig, enc });
       })
-      .catch(() => {});
+      .catch((e) => {
+        if (alive) setSrcErr(e instanceof Error ? e.message : String(e));
+      });
     return () => {
       alive = false;
     };
@@ -156,6 +160,8 @@ function ApproveCard({
             top={{ label: t('ab_encoded'), src: sources.enc, sizeBytes: item.outputSizeBytes }}
             bottom={{ label: t('ab_original'), src: sources.orig, sizeBytes: item.sourceSizeBytes }}
           />
+        ) : srcErr ? (
+          <Text style={styles.srcErr}>{t('ab_err')}: {srcErr}</Text>
         ) : (
           <ActivityIndicator style={{ marginTop: 26 }} color={C.accent} />
         )
@@ -170,6 +176,7 @@ const styles = StyleSheet.create({
   card: { backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 12, padding: 12 },
   title: { color: C.text, fontSize: 15, fontWeight: '600' },
   meta: { color: C.muted, fontSize: 12.5, marginTop: 6 },
+  srcErr: { color: C.bad, fontSize: 12.5, textAlign: 'center', marginTop: 18 },
   row3: { flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' },
   btn: { paddingVertical: 11, paddingHorizontal: 12, borderRadius: 10, alignItems: 'center' },
   approve: { backgroundColor: C.good, flexGrow: 1 },
