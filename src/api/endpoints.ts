@@ -6,6 +6,7 @@ import type {
   Replacement,
   ReplacementDetail,
   Stats,
+  SystemMetrics,
   Worker,
   WorkerPairingCode,
 } from './types';
@@ -67,6 +68,7 @@ export const replacementStreamSource = async (
 };
 
 // ---- Workers / pairing
+export const systemMetrics = () => api<SystemMetrics>('/api/system/metrics');
 export const workers = () => api<Worker[]>('/api/workers');
 export const drainWorker = (id: number) => api<Worker>(`/api/workers/${id}/drain`, { method: 'POST' });
 export const resumeWorker = (id: number) => api<Worker>(`/api/workers/${id}/drain`, { method: 'DELETE' });

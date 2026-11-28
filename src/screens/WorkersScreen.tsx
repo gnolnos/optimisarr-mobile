@@ -7,9 +7,10 @@ import {
   issuePairingCode,
   resumeWorker,
   revokeWorker,
+  systemMetrics,
   workers,
 } from '../api/endpoints';
-import type { Worker, WorkerPairingCode } from '../api/types';
+import type { SystemMetrics, Worker, WorkerPairingCode } from '../api/types';
 import { C } from '../theme';
 import { baseName } from './_fmt';
 import { useLang } from '../i18n';
@@ -19,6 +20,7 @@ export default function WorkersScreen() {
   const { t } = useLang();
   const [list, setList] = useState<Worker[]>([]);
   const [pair, setPair] = useState<WorkerPairingCode | null>(null);
+  const [host, setHost] = useState<SystemMetrics | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -30,11 +32,25 @@ export default function WorkersScreen() {
     }
   }, []);
 
+  // The server's own card is fetched separately from the worker list so an older server that
+  // lacks /api/system/metrics simply hides it instead of blocking the whole screen with a 404.
+  const loadHost = useCallback(async () => {
+    try {
+      setHost(await systemMetrics());
+    } catch {
+      setHost(null);
+    }
+  }, []);
+
   useEffect(() => {
     void load();
-    const t = setInterval(() => void load(), 8000);
+    void loadHost();
+    const t = setInterval(() => {
+      void load();
+      void loadHost();
+    }, 8000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, loadHost]);
 
   const genCode = async () => {
     try {
@@ -96,7 +112,12 @@ export default function WorkersScreen() {
       <FlatList
         data={list}
         keyExtractor={(w) => String(w.id)}
-        ListHeaderComponent={<PairingCard pair={pair} onGen={genCode} onCancel={cancelCode} />}
+        ListHeaderComponent={
+          <View style={{ gap: 10 }}>
+            {host ? <ServerCard host={host} /> : null}
+            <PairingCard pair={pair} onGen={genCode} onCancel={cancelCode} />
+          </View>
+        }
         contentContainerStyle={{ padding: 12, gap: 10 }}
         renderItem={({ item }) => (
           <View style={styles.card}>
@@ -148,6 +169,31 @@ function LoadMeter({ label, value, color }: { label: string; value: number | nul
         <View style={[styles.meterFill, { width: `${Math.max(2, Math.min(100, pct))}%`, backgroundColor: color }]} />
       </View>
       <Text style={styles.meterVal}>{pct}%</Text>
+    </View>
+  );
+}
+
+// The server running this very screen. Pinned above the worker list with an accent border so it
+// reads as "the host", distinct from the sidecars below. Load meters halve nothing: the API sends
+// 0-100 percents and LoadMeter wants a 0-1 fraction.
+function ServerCard({ host }: { host: SystemMetrics }) {
+  const { t } = useLang();
+  return (
+    <View style={styles.serverCard}>
+      <View style={styles.rowH}>
+        <Text style={styles.serverTitle}>{t('wk_server')}</Text>
+        <Text style={styles.serverSub}>{t('wk_this_host')}</Text>
+      </View>
+      <Text style={styles.meta}>
+        {host.hostName || '?'} · {host.architecture || '?'}
+      </Text>
+      <Text style={styles.meta2} numberOfLines={1}>
+        {host.operatingSystem}
+      </Text>
+      <View style={styles.loadBox}>
+        <LoadMeter label="CPU" value={host.cpuPercent != null ? host.cpuPercent / 100 : null} color={C.accent} />
+        <LoadMeter label="GPU" value={host.gpuPercent != null ? host.gpuPercent / 100 : null} color={C.muted} />
+      </View>
     </View>
   );
 }
@@ -208,6 +254,9 @@ const styles = StyleSheet.create({
   badge: { borderWidth: 1, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
   badgeText: { fontSize: 11.5, fontWeight: '700' },
   pairCard: { backgroundColor: C.card, borderColor: C.accent, borderWidth: 1, borderRadius: 12, padding: 16, alignItems: 'center' },
+  serverCard: { backgroundColor: C.card, borderColor: C.accent, borderWidth: 1.5, borderRadius: 12, padding: 12 },
+  serverTitle: { color: C.accent, fontSize: 15, fontWeight: '700', flex: 1 },
+  serverSub: { color: C.muted, fontSize: 11 },
   pairTitle: { color: C.text, fontWeight: '700', marginBottom: 8 },
   pairCode: { color: C.accent, fontSize: 34, fontWeight: '800', letterSpacing: 4, marginVertical: 6 },
   pairHint: { color: C.muted, fontSize: 12.5, marginBottom: 10, textAlign: 'center' },

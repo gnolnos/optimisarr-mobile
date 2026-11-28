@@ -1,6 +1,7 @@
+import { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View, RefreshControl } from 'react-native';
 import { useJobsConnection } from '../hooks/useJobsConnection';
-import type { Job } from '../api/types';
+import type { Job, JobStatus } from '../api/types';
 import type { JobsScreenProps } from '../nav';
 import { C } from '../theme';
 import { bytes } from '../ui';
@@ -10,13 +11,29 @@ import ScreenHeader from '../components/ScreenHeader';
 export default function JobsScreen({ navigation }: JobsScreenProps) {
   const { t } = useLang();
   const { jobs, refresh, mode, error } = useJobsConnection();
+  const [filter, setFilter] = useState<FilterKey>('all');
+  const filtered = useMemo(() => jobs.filter((j) => matchesFilter(filter, j.status)), [jobs, filter]);
 
   return (
     <View style={styles.page}>
       <ScreenHeader title={t('t_jobs')} />
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      <View style={styles.chipRow}>
+        {FILTERS.map((f) => {
+          const active = filter === f.key;
+          return (
+            <Pressable
+              key={f.key}
+              onPress={() => setFilter(f.key)}
+              style={[styles.chip, active && styles.chipActive]}
+            >
+              <Text style={[styles.chipText, active && styles.chipTextActive]}>{t(f.label)}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
       <FlatList
-        data={jobs}
+        data={filtered}
         keyExtractor={(j) => String(j.id)}
         contentContainerStyle={{ padding: 12, gap: 10 }}
         refreshControl={<RefreshControl refreshing={false} onRefresh={refresh} tintColor={C.muted} />}
@@ -31,6 +48,38 @@ export default function JobsScreen({ navigation }: JobsScreenProps) {
 }
 
 type T = ReturnType<typeof useLang>['t'];
+
+// Status chips above the job list: tapping one filters to the corresponding jobs. "Đang xử lý"
+// groups every stage where a worker is actively holding work; the other chips are single states.
+type FilterKey = 'all' | 'processing' | 'queued' | 'optimized' | 'failed';
+
+const PROCESSING_STATUSES: JobStatus[] = ['Running', 'Encoding', 'Verifying', 'Delivering', 'Leased'];
+
+const FILTERS: {
+  key: FilterKey;
+  label: 'jobs_f_all' | 'jobs_f_processing' | 'jobs_f_queued' | 'jobs_f_optimized' | 'jobs_f_failed';
+}[] = [
+  { key: 'all', label: 'jobs_f_all' },
+  { key: 'processing', label: 'jobs_f_processing' },
+  { key: 'queued', label: 'jobs_f_queued' },
+  { key: 'optimized', label: 'jobs_f_optimized' },
+  { key: 'failed', label: 'jobs_f_failed' },
+];
+
+function matchesFilter(key: FilterKey, status: JobStatus): boolean {
+  switch (key) {
+    case 'all':
+      return true;
+    case 'processing':
+      return PROCESSING_STATUSES.includes(status);
+    case 'queued':
+      return status === 'Queued';
+    case 'optimized':
+      return status === 'Completed';
+    case 'failed':
+      return status === 'Failed';
+  }
+}
 
 function JobRow({ job, onPress, t }: { job: Job; onPress: () => void; t: T }) {
   // Pressable (not View onTouchEnd): a scroll release must not count as a tap, and onPress is the
@@ -84,6 +133,11 @@ function Badge({ text, tone }: { text: string; tone: 'error' | 'success' | 'acti
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: C.bg },
   error: { color: C.bad, paddingHorizontal: 16, paddingBottom: 4 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 12, paddingTop: 2, paddingBottom: 4 },
+  chip: { borderWidth: 1, borderColor: C.border, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, backgroundColor: C.card },
+  chipActive: { borderColor: C.accent, backgroundColor: C.accent + '18' },
+  chipText: { color: C.muted, fontSize: 13, fontWeight: '600' },
+  chipTextActive: { color: C.accent },
   banner: { color: C.muted, fontSize: 12, textAlign: 'center', paddingVertical: 4 },
   empty: { color: C.muted, textAlign: 'center', marginTop: 40 },
   card: { backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 12, padding: 12 },

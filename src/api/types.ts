@@ -107,3 +107,16 @@ export interface WorkerPairingCode {
   code: string;
   expiresAt?: string;
 }
+
+// The server's own host load, served by GET /api/system/metrics (HostMetricsService samples the
+// machine continuously, independent of any encode). cpuPercent/gpuPercent are 0-100; a null means
+// this machine reports none (e.g. an OS with no unprivileged GPU sensor) — show a blank, not "0".
+export interface SystemMetrics {
+  hostName: string;
+  operatingSystem: string;
+  architecture: string;
+  cpuPercent: number | null;
+  gpuSupported: boolean;
+  gpuPercent: number | null;
+  gpuEngine?: string | null;
+}
