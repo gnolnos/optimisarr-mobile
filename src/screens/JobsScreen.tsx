@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View, RefreshControl } from 'react-native';
-import { useJobsConnection } from '../hooks/useJobsConnection';
+import { useJobs } from '../state/JobsContext';
 import type { Job, JobStatus } from '../api/types';
 import type { JobsScreenProps } from '../nav';
 import { C } from '../theme';
@@ -10,14 +10,15 @@ import ScreenHeader from '../components/ScreenHeader';
 
 export default function JobsScreen({ navigation }: JobsScreenProps) {
   const { t } = useLang();
-  const { jobs, refresh, mode, error } = useJobsConnection();
+  const { jobs, refresh, mode, error, offline } = useJobs();
   const [filter, setFilter] = useState<FilterKey>('all');
   const filtered = useMemo(() => jobs.filter((j) => matchesFilter(filter, j.status)), [jobs, filter]);
 
   return (
     <View style={styles.page}>
       <ScreenHeader title={t('t_jobs')} />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error && !offline ? <Text style={styles.error}>{error}</Text> : null}
+      {offline && jobs.length > 0 ? <Text style={styles.offline}>⚠︎ {t('offline_banner')}</Text> : null}
       <View style={styles.chipRow}>
         {FILTERS.map((f) => {
           const active = filter === f.key;
@@ -133,6 +134,7 @@ function Badge({ text, tone }: { text: string; tone: 'error' | 'success' | 'acti
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: C.bg },
   error: { color: C.bad, paddingHorizontal: 16, paddingBottom: 4 },
+  offline: { color: C.warn, paddingHorizontal: 16, paddingBottom: 4, fontSize: 12.5 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 12, paddingTop: 2, paddingBottom: 4 },
   chip: { borderWidth: 1, borderColor: C.border, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, backgroundColor: C.card },
   chipActive: { borderColor: C.accent, backgroundColor: C.accent + '18' },

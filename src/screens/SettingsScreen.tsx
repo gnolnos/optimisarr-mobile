@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { getBaseUrl, getMode, getToken, setBaseUrl, setMode, setToken, type NetMode } from '../config';
 import { queueStatus } from '../api/endpoints';
 import { ApiError } from '../api/client';
 import { C } from '../theme';
 import { useLang } from '../i18n';
 import ScreenHeader from '../components/ScreenHeader';
+import { ensureNotifyPermission, isNotifyEnabled, setNotifyEnabled } from '../notify';
 
 export default function SettingsScreen() {
   const { t } = useLang();
@@ -13,12 +14,19 @@ export default function SettingsScreen() {
   const [token, setTokenState] = useState('');
   const [mode, setModeState] = useState<NetMode>('internal');
   const [testing, setTesting] = useState(false);
+  const [notify, setNotify] = useState(false);
 
   const load = async () => {
-    const [base, tk, md] = await Promise.all([getBaseUrl(), getToken(), getMode()]);
+    const [base, tk, md, ntf] = await Promise.all([
+      getBaseUrl(),
+      getToken(),
+      getMode(),
+      isNotifyEnabled(),
+    ]);
     setUrl(base);
     setTokenState(tk);
     setModeState(md);
+    setNotify(ntf);
   };
   useEffect(() => {
     void load();
@@ -71,6 +79,21 @@ export default function SettingsScreen() {
       await persist();
       Alert.alert(t('c_saved'), t('c_saved_msg'), [{ text: t('c_ok') }]);
     });
+  };
+
+  const toggleNotify = async () => {
+    if (notify) {
+      await setNotifyEnabled(false);
+      setNotify(false);
+      return;
+    }
+    const ok = await ensureNotifyPermission(); // must run from this user gesture on iOS
+    if (!ok) {
+      Alert.alert(t('nt_denied'), t('nt_denied_msg'), [{ text: t('c_ok') }]);
+      return;
+    }
+    setNotifyEnabled(true);
+    setNotify(true);
   };
 
   const test = () => {
@@ -144,6 +167,16 @@ export default function SettingsScreen() {
             onChangeText={setTokenState}
           />
           {tokenMissing ? <Text style={styles.warn}>⚠️ {t('c_token_warn')}</Text> : <Text style={styles.ok}>✓ {t('set_token')}</Text>}
+
+          <Text style={styles.label}>{t('set_notify')}</Text>
+          <Text style={styles.noteInline}>{t('set_notify_sub')}</Text>
+          <Switch
+            value={notify}
+            onValueChange={() => void toggleNotify()}
+            trackColor={{ true: C.accent, false: C.border }}
+            thumbColor={C.text}
+            style={{ alignSelf: 'flex-start', marginTop: 8 }}
+          />
 
           <View style={styles.row}>
             <Pressable style={[styles.btn, styles.primary]} onPress={test} disabled={testing}>

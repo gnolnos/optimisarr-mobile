@@ -111,6 +111,11 @@ const DICT = {
     c_token_warn_msg: 'Nếu server đã đặt token, mọi yêu cầu sẽ trả 401 tới khi bạn nhập. Nếu server chưa đặt, dữ liệu không được xác thực — nên đặt token ở container Unraid.',
     c_still_go: 'Vẫn tiếp tục',
     c_no_config: 'Server URL chưa được cấu hình. Vào tab Cài đặt để nhập.',
+    set_notify: 'Thông báo job',
+    set_notify_sub: 'Báo khi một job hoàn tất hoặc thất bại — kể cả khi app đang mở (local notification).',
+    nt_denied: 'Thông báo bị tắt',
+    nt_denied_msg: 'iOS chưa cho phép thông báo. Bật trong Cài đặt → Thông báo → Optimisarr.',
+    offline_banner: 'offline — hiện dữ liệu mới nhất đã lưu',
   },
   en: {
     t_status: 'Status',
@@ -212,6 +217,11 @@ const DICT = {
     c_token_warn_msg: 'If the server has a token set, every request will return 401 until you enter it. If it has none, data on the LAN is not authenticated — consider setting a token on the Unraid container.',
     c_still_go: 'Continue anyway',
     c_no_config: 'Server URL not configured. Open the Settings tab to enter it.',
+    set_notify: 'Job notifications',
+    set_notify_sub: 'Get a local notification when a job finishes or fails, even with the app open.',
+    nt_denied: 'Notifications disabled',
+    nt_denied_msg: 'iOS did not grant notification permission. Enable it in Settings → Notifications → Optimisarr.',
+    offline_banner: 'offline — showing last saved data',
   },
 } as const;
 

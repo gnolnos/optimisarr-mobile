@@ -6,6 +6,7 @@ import { Text } from 'react-native';
 import type { RootStackParamList, TabParamList } from './src/nav';
 import { C } from './src/theme';
 import { LanguageProvider } from './src/i18n';
+import { JobsProvider } from './src/state/JobsContext';
 
 import StatusScreen from './src/screens/StatusScreen';
 import JobsScreen from './src/screens/JobsScreen';
@@ -56,6 +57,7 @@ function Tabs() {
 export default function App() {
   return (
     <LanguageProvider>
+      <JobsProvider>
       <NavigationContainer theme={darkTheme}>
         <StatusBar style="light" />
         <Stack.Navigator screenOptions={{ headerStyle: { backgroundColor: C.card }, headerTintColor: C.text }}>
@@ -63,6 +65,7 @@ export default function App() {
           <Stack.Screen name="JobDetail" component={JobDetailScreen} options={{ title: 'Chi tiết job' }} />
         </Stack.Navigator>
       </NavigationContainer>
+      </JobsProvider>
     </LanguageProvider>
   );
 }

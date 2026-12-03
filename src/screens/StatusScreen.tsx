@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { queueStatus, queuePause, queueResume, stats } from '../api/endpoints';
+import type { TabParamList } from '../nav';
 import type { QueueStatus, Stats } from '../api/types';
 import { C } from '../theme';
 import { useLang } from '../i18n';
 import ScreenHeader from '../components/ScreenHeader';
 
-export default function StatusScreen() {
+export default function StatusScreen({ navigation }: BottomTabScreenProps<TabParamList, 'Status'>) {
   const { t } = useLang();
   const [q, setQ] = useState<QueueStatus | null>(null);
   const [s, setS] = useState<Stats | null>(null);
@@ -45,9 +47,9 @@ export default function StatusScreen() {
         {error ? <Text style={styles.error}>{error}</Text> : null}
 
         <View style={styles.row}>
-          <Card label={t('st_running')} value={String(s?.running ?? '—')} />
-          <Card label={t('st_queued')} value={String(s?.queued ?? '—')} />
-          <Card label={t('st_ready')} value={String(s?.readyToReplace ?? '—')} />
+          <Card label={t('st_running')} value={String(s?.running ?? '—')} onPress={() => navigation.navigate('Jobs')} />
+          <Card label={t('st_queued')} value={String(s?.queued ?? '—')} onPress={() => navigation.navigate('Jobs')} />
+          <Card label={t('st_ready')} value={String(s?.readyToReplace ?? '—')} onPress={() => navigation.navigate('Approve')} />
         </View>
 
         <Card label={t('st_optimised')} value={String(s?.filesOptimised ?? '—')} />
@@ -64,12 +66,36 @@ export default function StatusScreen() {
   );
 }
 
-function Card({ label, value, big }: { label: string; value: string; big?: boolean }) {
-  return (
-    <View style={styles.card}>
+function Card({
+  label,
+  value,
+  big,
+  onPress,
+}: {
+  label: string;
+  value: string;
+  big?: boolean;
+  onPress?: () => void;
+}) {
+  const inner = (
+    <>
       <Text style={styles.cardLabel}>{label}</Text>
-      <Text style={[styles.cardValue, big && styles.cardValueBig]}>{value}</Text>
-    </View>
+      <View style={styles.cardValueRow}>
+        <Text style={[styles.cardValue, big && styles.cardValueBig]}>{value}</Text>
+        {onPress ? <Text style={styles.cardChevron}>›</Text> : null}
+      </View>
+    </>
+  );
+  if (!onPress) return <View style={styles.card}>{inner}</View>;
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${value}`}
+    >
+      {inner}
+    </Pressable>
   );
 }
 
@@ -100,8 +126,11 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   cardLabel: { color: C.muted, fontSize: 12.5 },
+  cardPressed: { opacity: 0.7, transform: [{ scale: 0.98 }] },
+  cardValueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   cardValue: { color: C.text, fontSize: 26, fontWeight: '700', marginTop: 6 },
   cardValueBig: { fontSize: 34 },
+  cardChevron: { color: C.accent, fontSize: 24, fontWeight: '700', marginTop: 8 },
   btn: { paddingVertical: 14, borderRadius: 12, alignItems: 'center', marginTop: 6 },
   pause: { backgroundColor: C.warn },
   resume: { backgroundColor: C.good },
