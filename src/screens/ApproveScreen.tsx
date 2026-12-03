@@ -2,12 +2,16 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   approveReplacement,
+  allJobs,
+  replaceJob,
   replacements,
   rollbackReplacement,
   replacementStreamSource,
+  jobOriginalSource,
+  jobEncodedSource,
   type StreamSource,
 } from '../api/endpoints';
-import type { Replacement } from '../api/types';
+import type { Job, Replacement } from '../api/types';
 import { C } from '../theme';
 import { bytes } from '../ui';
 import { baseName } from './_fmt';
@@ -17,38 +21,43 @@ import ABCompare from '../components/ABCompare';
 
 type T = ReturnType<typeof useLang>['t'];
 
+type Row = { kind: 'job'; job: Job } | { kind: 'replacement'; rep: Replacement };
+
 export default function ApproveScreen() {
   const { t } = useLang();
-  const [list, setList] = useState<Replacement[]>([]);
+  const [list, setList] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState<number | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   // Only one A/B panel is open at a time, so opening another stops (unmounts) the previous one and
   // releases its player — a bookmark that guards LAN bandwidth when several items await a decision.
-  const [compareId, setCompareId] = useState<number | null>(null);
+  const [compareId, setCompareId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    try {
-      setList(await replacements());
-    } finally {
-      setLoading(false);
-    }
+    const [jobs, reps] = await Promise.all([allJobs(), replacements()]);
+    const ready = jobs
+      .filter((j) => j.status === 'ReadyToReplace')
+      .sort((a, b) => a.id - b.id)
+      .map<Row>((job) => ({ kind: 'job', job }));
+    setList([...ready, ...reps.map<Row>((rep) => ({ kind: 'replacement', rep }))]);
   }, []);
 
   useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), 8000);
+    void load().finally(() => setLoading(false));
+    const timer = setInterval(() => void load().catch(() => {}), 8000);
     return () => clearInterval(timer);
   }, [load]);
 
-  const act = (id: number, fn: () => Promise<unknown>, msg: string) => {
+  const key = (row: Row) => (row.kind === 'job' ? `job-${row.job.id}` : `rep-${row.rep.id}`);
+
+  const act = (keyId: string, fn: () => Promise<unknown>, msg: string) => {
     Alert.alert(t('c_confirm'), msg, [
       { text: t('c_cancel'), style: 'cancel' },
-      { text: t('c_ok'), onPress: () => void actRun(id, fn) },
+      { text: t('c_ok'), onPress: () => void actRun(keyId, fn) },
     ]);
   };
 
-  const actRun = async (id: number, fn: () => Promise<unknown>) => {
-    setBusy(id);
+  const actRun = async (keyId: string, fn: () => Promise<unknown>) => {
+    setBusy(keyId);
     try {
       await fn();
       await load();
@@ -66,21 +75,120 @@ export default function ApproveScreen() {
       <ScreenHeader title={t('t_approve')} />
       <FlatList
         data={list}
-        keyExtractor={(r) => String(r.id)}
+        keyExtractor={key}
         contentContainerStyle={{ padding: 12, gap: 10 }}
         ListEmptyComponent={<Text style={styles.empty}>{t('ap_none')}</Text>}
-        renderItem={({ item }) => (
-          <ApproveCard
-            item={item}
-            t={t}
-            busy={busy === item.id}
-            onApprove={() => act(item.id, () => approveReplacement(item.id), `${t('jd_replace')}?`)}
-            onRollback={() => act(item.id, () => rollbackReplacement(item.id), `${t('ap_rollback')}?`)}
-            open={compareId === item.id}
-            onToggleCompare={() => setCompareId((v) => (v === item.id ? null : item.id))}
-          />
-        )}
+        renderItem={({ item }) =>
+          item.kind === 'job' ? (
+            <ReadyJobCard
+              job={item.job}
+              t={t}
+              busy={busy === key(item)}
+              open={compareId === key(item)}
+              onToggleCompare={() => setCompareId((v) => (v === key(item) ? null : key(item)))}
+              onReplace={() => act(key(item), () => replaceJob(item.job.id), `${t('jd_replace')}?`)}
+            />
+          ) : (
+            <ApproveCard
+              item={item.rep}
+              t={t}
+              busy={busy === key(item)}
+              open={compareId === key(item)}
+              onToggleCompare={() => setCompareId((v) => (v === key(item) ? null : key(item)))}
+              onApprove={() =>
+                act(key(item), () => approveReplacement(item.rep.id), `${t('jd_replace')}?`)
+              }
+              onRollback={() =>
+                act(key(item), () => rollbackReplacement(item.rep.id), `${t('ap_rollback')}?`)
+              }
+            />
+          )
+        }
       />
+    </View>
+  );
+}
+
+// A READY-TO-REPLACE job: the encode is staged and the user inspects it (A/B against the original)
+// before swapping. This is the pre-swap decision — after replace the item becomes a Replacement
+// record (below) for the post-swap approve / rollback.
+function ReadyJobCard({
+  job,
+  t,
+  busy,
+  open,
+  onToggleCompare,
+  onReplace,
+}: {
+  job: Job;
+  t: T;
+  busy: boolean;
+  open: boolean;
+  onToggleCompare: () => void;
+  onReplace: () => void;
+}) {
+  const [sources, setSources] = useState<{ orig: StreamSource; enc: StreamSource } | null>(null);
+  const [srcErr, setSrcErr] = useState<string | null>(null);
+
+  // Load the two streamable URLs only while this card's panel is the open one; closing it drops
+  // them (the players unmount and release) instead of keeping a socket open per pending item.
+  useEffect(() => {
+    if (!open) return;
+    setSrcErr(null);
+    let alive = true;
+    void Promise.all([jobOriginalSource(job.mediaFileId ?? 0), jobEncodedSource(job.id)])
+      .then(([orig, enc]) => {
+        if (alive) setSources({ orig, enc });
+      })
+      .catch((e) => {
+        if (alive) setSrcErr(e instanceof Error ? e.message : String(e));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open, job.id, job.mediaFileId]);
+
+  const saving =
+    job.sourceSizeBytes && job.outputSizeBytes
+      ? Math.round((1 - job.outputSizeBytes / job.sourceSizeBytes) * 100)
+      : null;
+
+  return (
+    <View style={styles.card}>
+      <Text style={styles.title} numberOfLines={2}>
+        {baseName(job.relativePath) || job.title || `Job #${job.id}`}
+      </Text>
+      <Text style={styles.meta}>
+        {bytes(job.sourceSizeBytes)} → {bytes(job.outputSizeBytes)}
+        {saving !== null ? `  (−${saving}%)` : ''}
+      </Text>
+      <View style={styles.row3}>
+        <Pressable
+          style={[styles.btn, styles.approve, busy && { opacity: 0.5 }]}
+          disabled={busy}
+          onPress={onReplace}
+        >
+          <Text style={styles.approveText}>{t('jd_replace')}</Text>
+        </Pressable>
+        <Pressable
+          style={[styles.btn, styles.ghostBtn, open && styles.ghostActive]}
+          onPress={onToggleCompare}
+        >
+          <Text style={[styles.btnText, open && styles.ghostActiveText]}>{t('ap_compare')}</Text>
+        </Pressable>
+      </View>
+      {open ? (
+        sources ? (
+          <ABCompare
+            top={{ label: t('ab_encoded'), src: sources.enc, sizeBytes: job.outputSizeBytes ?? undefined }}
+            bottom={{ label: t('ab_original'), src: sources.orig, sizeBytes: job.sourceSizeBytes ?? undefined }}
+          />
+        ) : srcErr ? (
+          <Text style={styles.srcErr}>{t('ab_err')}: {srcErr}</Text>
+        ) : (
+          <ActivityIndicator style={{ marginTop: 26 }} color={C.accent} />
+        )
+      ) : null}
     </View>
   );
 }

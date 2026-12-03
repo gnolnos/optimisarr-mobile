@@ -67,6 +67,21 @@ export const replacementStreamSource = async (
   return { uri: `${trimSlash(base)}${url.startsWith('/') ? url : `/${url}`}` };
 };
 
+// Stream sources for a READY-TO-REPLACE job's A/B compare: original = the source media file,
+// encoded = this job's staged output. Both go through the same signed `/content` route (server
+// remuxes a `.mkv` copy-codec to fMP4 so iOS AVPlayer can open the original side too).
+export const jobOriginalSource = async (mediaFileId: number): Promise<StreamSource> => {
+  const { url } = await streamSign(`/api/media/${mediaFileId}/content`);
+  const base = await getBaseUrl();
+  return { uri: `${trimSlash(base)}${url.startsWith('/') ? url : `/${url}`}` };
+};
+
+export const jobEncodedSource = async (jobId: number): Promise<StreamSource> => {
+  const { url } = await streamSign(`/api/jobs/${jobId}/output/content`);
+  const base = await getBaseUrl();
+  return { uri: `${trimSlash(base)}${url.startsWith('/') ? url : `/${url}`}` };
+};
+
 // ---- Workers / pairing
 export const systemMetrics = () => api<SystemMetrics>('/api/system/metrics');
 export const workers = () => api<Worker[]>('/api/workers');

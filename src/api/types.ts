@@ -17,6 +17,7 @@ export interface Job {
   id: number;
   status: JobStatus;
   executionAttempt?: number;
+  mediaFileId?: number;
   mediaId?: number;
   relativePath?: string;
   title?: string;
