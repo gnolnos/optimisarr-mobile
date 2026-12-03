@@ -8,6 +8,8 @@ export type JobStatus =
   | 'Encoding'
   | 'Verifying'
   | 'Delivering'
+  | 'ReadyToReplace'
+  | 'Cancelled'
   | 'Failed'
   | 'Completed';
 

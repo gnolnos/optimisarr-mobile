@@ -11,7 +11,7 @@ import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
 import type { Lang } from '../i18n';
 import { useLang } from '../i18n';
 import { getBaseUrl, getToken } from '../config';
-import { liveJobs } from '../api/endpoints';
+import { allJobs } from '../api/endpoints';
 import type { Job } from '../api/types';
 import { isNotifyEnabled, notify } from '../notify';
 
@@ -59,7 +59,7 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
-      const next = await liveJobs();
+      const next = await allJobs();
       setJobs(next);
       setError(null);
       AsyncStorage.setItem(CACHE_KEY, JSON.stringify(next)).catch(() => {});

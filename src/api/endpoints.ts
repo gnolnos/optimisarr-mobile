@@ -20,8 +20,8 @@ export const queueResume = () => api<QueueStatus>('/api/queue/resume', { method:
 export const stats = () => api<Stats>('/api/stats');
 
 // ---- Jobs
-export const liveJobs = () => api<Job[]>('/api/jobs?live=true');
 export const job = (id: number) => api<Job>(`/api/jobs/${id}`);
+export const allJobs = () => api<Job[]>('/api/jobs');
 export const jobLog = (id: number) => api<string>(`/api/jobs/${id}/log`);
 export const cancelJob = (id: number) => api<{ id: number; status: string }>(`/api/jobs/${id}/cancel`, { method: 'POST' });
 export const approveSizePreflight = (id: number) =>

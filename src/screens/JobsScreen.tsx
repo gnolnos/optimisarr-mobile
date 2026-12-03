@@ -52,17 +52,18 @@ type T = ReturnType<typeof useLang>['t'];
 
 // Status chips above the job list: tapping one filters to the corresponding jobs. "Đang xử lý"
 // groups every stage where a worker is actively holding work; the other chips are single states.
-type FilterKey = 'all' | 'processing' | 'queued' | 'optimized' | 'failed';
+type FilterKey = 'all' | 'processing' | 'queued' | 'ready' | 'optimized' | 'failed';
 
 const PROCESSING_STATUSES: JobStatus[] = ['Running', 'Encoding', 'Verifying', 'Delivering', 'Leased'];
 
 const FILTERS: {
   key: FilterKey;
-  label: 'jobs_f_all' | 'jobs_f_processing' | 'jobs_f_queued' | 'jobs_f_optimized' | 'jobs_f_failed';
+  label: 'jobs_f_all' | 'jobs_f_processing' | 'jobs_f_queued' | 'jobs_f_ready' | 'jobs_f_optimized' | 'jobs_f_failed';
 }[] = [
   { key: 'all', label: 'jobs_f_all' },
   { key: 'processing', label: 'jobs_f_processing' },
   { key: 'queued', label: 'jobs_f_queued' },
+  { key: 'ready', label: 'jobs_f_ready' },
   { key: 'optimized', label: 'jobs_f_optimized' },
   { key: 'failed', label: 'jobs_f_failed' },
 ];
@@ -75,6 +76,8 @@ function matchesFilter(key: FilterKey, status: JobStatus): boolean {
       return PROCESSING_STATUSES.includes(status);
     case 'queued':
       return status === 'Queued';
+    case 'ready':
+      return status === 'ReadyToReplace';
     case 'optimized':
       return status === 'Completed';
     case 'failed':
