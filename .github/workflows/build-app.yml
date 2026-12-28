@@ -1,0 +1,105 @@
+# Builds installable apps (no Expo Go, no Expo account) and publishes them on the Releases page.
+name: Build app
+
+on:
+  push:
+    branches: [main, 'build/**']
+    paths-ignore: ['**.md', LICENSE]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v6
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx expo prebuild --platform android --no-install
+      # Signed with the fixed key from the Expo template: the same on every run, so a new build
+      # installs over the old one. Fine for installing by hand; an app store needs a private key.
+      - name: Build APK
+        working-directory: android
+        run: ./gradlew app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+      - run: mv android/app/build/outputs/apk/release/app-release.apk optimisarr.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: optimisarr.apk
+          if-no-files-found: error
+
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx expo prebuild --platform ios --no-install
+      - run: pod install
+        working-directory: ios
+      # Unsigned on purpose: signing needs an Apple account. A sideloading tool signs it on install.
+      - name: Build app
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -workspace ios/Optimisarr.xcworkspace -scheme Optimisarr \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath ios/build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tee xcodebuild.log | grep -E "error:|warning: unable|BUILD|^=== " || { tail -80 xcodebuild.log; exit 1; }
+      - name: Package IPA
+        run: |
+          mkdir Payload
+          cp -R ios/build/Build/Products/Release-iphoneos/Optimisarr.app Payload/
+          test -f Payload/Optimisarr.app/main.jsbundle
+          zip -qry optimisarr-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ios
+          path: optimisarr-unsigned.ipa
+          if-no-files-found: error
+
+  release:
+    needs: [android, ios]
+    # One platform failing must not hold back the other.
+    if: ${{ !cancelled() && (needs.android.result == 'success' || needs.ios.result == 'success') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cat > notes.md <<'EOF'
+          **Android**: tải `optimisarr.apk`, mở file và cho phép cài từ nguồn này.
+
+          **iPhone**: `optimisarr-unsigned.ipa` chưa ký, không bấm cài trực tiếp được. Cài qua Sideloadly hoặc AltStore bằng Apple ID của bạn. Apple ID miễn phí phải cài lại sau mỗi 7 ngày.
+          EOF
+          gh release create "build-${{ github.run_number }}" out/* \
+            --target "${{ github.sha }}" --title "Bản build ${{ github.run_number }}" --notes-file notes.md --latest

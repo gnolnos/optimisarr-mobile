@@ -1,4 +1,4 @@
-import type { JobStatus, ReplacementStatus, WorkerStatus } from './api/types';
+import type { JobStatus } from './api/types';
 
 export function bytes(n?: number | null): string {
   if (n === null || n === undefined) return '—';
@@ -13,30 +13,8 @@ export function bytes(n?: number | null): string {
   return `${v.toFixed(v >= 10 ? 0 : 1)} ${units[i]}`;
 }
 
-export function jobTone(status: JobStatus): string {
-  switch (status) {
-    case 'Failed':
-      return 'error';
-    case 'Completed':
-      return 'success';
-    default:
-      return 'active';
-  }
-}
+// A worker or the server is actively holding the job (the same set the server counts as "running").
+export const PROCESSING: JobStatus[] = ['Probing', 'Transcoding', 'Verifying', 'Leased', 'AwaitingVerification'];
 
-export function replTone(status: ReplacementStatus): string {
-  return status === 'Approved' ? 'success' : status === 'RolledBack' ? 'muted' : 'accent';
-}
-
-export function workerTone(online: boolean, revoked: boolean): string {
-  if (revoked) return 'muted';
-  return online ? 'success' : 'muted';
-}
-
-export function fmtWorkerStatus(online: boolean, drainRequestedAt: string | null | undefined, revokedAt: string | null | undefined): string {
-  if (revokedAt) return 'revoked';
-  if (drainRequestedAt) return 'draining';
-  return online ? 'online' : 'offline';
-}
-
-export type { JobStatus, ReplacementStatus, WorkerStatus };
+// Still in flight: these can be cancelled, and the same file cannot be queued a second time.
+export const ACTIVE: JobStatus[] = [...PROCESSING, 'Queued', 'AwaitingSizeReview', 'ReadyToReplace'];

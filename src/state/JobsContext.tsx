@@ -6,11 +6,12 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
 import type { Lang } from '../i18n';
 import { useLang } from '../i18n';
-import { getBaseUrl, getToken } from '../config';
+import { getBaseUrl, getToken, onConnectionChange } from '../config';
 import { allJobs } from '../api/endpoints';
 import type { Job } from '../api/types';
 import { isNotifyEnabled, notify } from '../notify';
@@ -45,7 +46,9 @@ export const useJobs = () => useContext(JobsCtx);
 export function JobsProvider({ children }: { children: React.ReactNode }) {
   const { lang } = useLang();
   const [jobs, setJobs] = useState<Job[]>([]);
-  const [mode, setMode] = useState<ConnMode>('off');
+  const [transport, setTransport] = useState<'signalr' | 'poll'>('poll');
+  const [reachable, setReachable] = useState(false); // did the last fetch succeed?
+  const [epoch, setEpoch] = useState(0); // bumped when the server address or token is saved
   const [error, setError] = useState<string | null>(null);
 
   const langRef = useRef<Lang>(lang);
@@ -62,6 +65,7 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
       const next = await allJobs();
       setJobs(next);
       setError(null);
+      setReachable(true);
       AsyncStorage.setItem(CACHE_KEY, JSON.stringify(next)).catch(() => {});
       if (primedRef.current) {
         void emitTransitions(next, prevRef.current, seenRef.current, langRef.current);
@@ -70,54 +74,96 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
       primedRef.current = true;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Lỗi tải danh sách job');
-      setMode((m) => (m === 'signalr' ? m : 'off'));
+      setReachable(false);
     }
   }, []);
+
+  // A different server has different jobs: start from a clean baseline so its history is not
+  // announced as news, then reconnect.
+  const baseRef = useRef<string | null>(null);
+  useEffect(
+    () =>
+      onConnectionChange(() => {
+        void getBaseUrl().then((base) => {
+          if (base !== baseRef.current) {
+            primedRef.current = false;
+            prevRef.current = new Map();
+            seenRef.current = new Set();
+            setJobs([]);
+            AsyncStorage.removeItem(CACHE_KEY).catch(() => {});
+          }
+          setEpoch((n) => n + 1);
+        });
+      }),
+    [],
+  );
 
   useEffect(() => {
     let hub: ReturnType<typeof HubConnectionBuilder.prototype.build> | null = null;
     let timer: ReturnType<typeof setInterval> | null = null;
     let active = true;
 
+    const startPolling = () => {
+      if (!active) return;
+      setTransport('poll');
+      timer ??= setInterval(() => void refresh(), POLL_MS);
+    };
+    const live = () => {
+      if (!active) return;
+      setTransport('signalr');
+      if (timer) clearInterval(timer);
+      timer = null;
+      void refresh();
+    };
+
     (async () => {
+      const base = await getBaseUrl();
+      const token = await getToken();
+      if (!active) return;
+      baseRef.current = base;
+      void refresh();
       try {
-        const base = await getBaseUrl();
-        const token = await getToken();
         hub = new HubConnectionBuilder()
           .withUrl(`${base}/hubs/jobs`, { accessTokenFactory: () => token })
-          .withAutomaticReconnect()
+          // Never give up: a phone loses its network all the time. Polling covers the gaps.
+          .withAutomaticReconnect({
+            nextRetryDelayInMilliseconds: (c) => Math.min(30000, 2000 * 2 ** Math.min(c.previousRetryCount, 4)),
+          })
           .configureLogging(LogLevel.Error)
           .build();
         hub.on('jobsChanged', () => {
           if (active) void refresh();
         });
+        hub.onreconnecting(startPolling);
+        hub.onreconnected(live);
+        hub.onclose(startPolling);
         await hub.start();
-        if (!active) return;
-        setMode('signalr');
-        void refresh();
+        live();
       } catch {
-        if (!active) return;
-        setMode('poll');
-        void refresh();
-        timer = setInterval(() => {
-          if (active) void refresh();
-        }, POLL_MS);
+        startPolling();
       }
     })();
 
+    // Timers and sockets sleep with the app, so catch up the moment it is opened again.
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refresh();
+    });
+
     return () => {
       active = false;
+      appState.remove();
       if (hub) void hub.stop().catch(() => {});
       if (timer) clearInterval(timer);
     };
-  }, [refresh]);
+  }, [refresh, epoch]);
 
   // Seed from the last-good snapshot on launch so the list renders immediately.
   useEffect(() => {
     AsyncStorage.getItem(CACHE_KEY)
       .then((s) => {
         try {
-          if (s) setJobs(JSON.parse(s) as Job[]);
+          // A live answer may already be in; never overwrite it with the older snapshot.
+          if (s && !primedRef.current) setJobs(JSON.parse(s) as Job[]);
         } catch {
           /* cache unusable — drop it */
         }
@@ -125,7 +171,8 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
       .catch(() => {});
   }, []);
 
-  const offline = mode !== 'signalr' && mode !== 'poll';
+  const mode: ConnMode = reachable ? transport : 'off';
+  const offline = !reachable && error !== null; // not while the first fetch is still on its way
 
   return (
     <JobsCtx.Provider value={{ jobs, refresh, mode, error, offline }}>{children}</JobsCtx.Provider>
@@ -147,7 +194,7 @@ async function emitTransitions(
     return;
   }
   const lines: { title: string; body: string }[] = [];
-  const name = (j: Job) => `#${j.id} — ${(j.relativePath ?? j.title ?? '').slice(0, 110)}`;
+  const name = (j: Job) => `#${j.id} — ${(j.relativePath ?? '').slice(0, 110)}`;
   for (const j of next) {
     const before = prev.get(j.id);
     if (j.status === 'Completed' && before !== 'Completed') {

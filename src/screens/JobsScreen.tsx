@@ -4,8 +4,8 @@ import { useJobs } from '../state/JobsContext';
 import type { Job, JobStatus } from '../api/types';
 import type { JobsScreenProps } from '../nav';
 import { C } from '../theme';
-import { bytes } from '../ui';
-import { useLang } from '../i18n';
+import { bytes, PROCESSING } from '../ui';
+import { useLang, type K, type T } from '../i18n';
 import ScreenHeader from '../components/ScreenHeader';
 
 export default function JobsScreen({ navigation }: JobsScreenProps) {
@@ -17,7 +17,7 @@ export default function JobsScreen({ navigation }: JobsScreenProps) {
   return (
     <View style={styles.page}>
       <ScreenHeader title={t('t_jobs')} />
-      {error && !offline ? <Text style={styles.error}>{error}</Text> : null}
+      {error && jobs.length === 0 ?<Text style={styles.error}>{error}</Text> : null}
       {offline && jobs.length > 0 ? <Text style={styles.offline}>⚠︎ {t('offline_banner')}</Text> : null}
       <View style={styles.chipRow}>
         {FILTERS.map((f) => {
@@ -48,21 +48,15 @@ export default function JobsScreen({ navigation }: JobsScreenProps) {
   );
 }
 
-type T = ReturnType<typeof useLang>['t'];
-
 // Status chips above the job list: tapping one filters to the corresponding jobs. "Đang xử lý"
 // groups every stage where a worker is actively holding work; the other chips are single states.
-type FilterKey = 'all' | 'processing' | 'queued' | 'ready' | 'optimized' | 'failed';
+type FilterKey = 'all' | 'processing' | 'queued' | 'review' | 'ready' | 'optimized' | 'failed';
 
-const PROCESSING_STATUSES: JobStatus[] = ['Running', 'Encoding', 'Verifying', 'Delivering', 'Leased'];
-
-const FILTERS: {
-  key: FilterKey;
-  label: 'jobs_f_all' | 'jobs_f_processing' | 'jobs_f_queued' | 'jobs_f_ready' | 'jobs_f_optimized' | 'jobs_f_failed';
-}[] = [
+const FILTERS: { key: FilterKey; label: K }[] = [
   { key: 'all', label: 'jobs_f_all' },
   { key: 'processing', label: 'jobs_f_processing' },
   { key: 'queued', label: 'jobs_f_queued' },
+  { key: 'review', label: 'jobs_f_review' },
   { key: 'ready', label: 'jobs_f_ready' },
   { key: 'optimized', label: 'jobs_f_optimized' },
   { key: 'failed', label: 'jobs_f_failed' },
@@ -73,9 +67,11 @@ function matchesFilter(key: FilterKey, status: JobStatus): boolean {
     case 'all':
       return true;
     case 'processing':
-      return PROCESSING_STATUSES.includes(status);
+      return PROCESSING.includes(status);
     case 'queued':
       return status === 'Queued';
+    case 'review':
+      return status === 'AwaitingSizeReview';
     case 'ready':
       return status === 'ReadyToReplace';
     case 'optimized':
@@ -91,17 +87,17 @@ function JobRow({ job, onPress, t }: { job: Job; onPress: () => void; t: T }) {
   return (
     <Pressable style={({ pressed }) => [styles.card, pressed && styles.cardPressed]} onPress={onPress}>
       <View style={styles.cardRow}>
-        <Badge tone={jobTone(job.status)} text={job.status ?? '?'} />
+        <Badge tone={jobTone(job.status)} text={t(`js_${job.status}`)} />
         <Text style={styles.id}>#{job.id}</Text>
         {job.workerName ? <Text style={styles.worker}>@{job.workerName}</Text> : null}
       </View>
       <Text style={styles.title} numberOfLines={2}>
-        {job.relativePath ?? job.title ?? t('untitled')}
+        {job.relativePath ?? t('untitled')}
       </Text>
-      <View style={styles.cardRow}>
-        <Text style={styles.meta}>{job.videoEncoder ?? '—'} · {stageOf(job, t)}</Text>
-      </View>
-      {typeof job.progress === 'number' ? (
+      <Text style={styles.meta} numberOfLines={3}>
+        {[job.videoEncoder, stageOf(job)].filter(Boolean).join(' · ') || '—'}
+      </Text>
+      {typeof job.progress === 'number' && PROCESSING.includes(job.status) ? (
         <View style={styles.progressTrack}>
           <View style={[styles.progressFill, { width: `${Math.round(job.progress * 100)}%` }]} />
         </View>
@@ -113,10 +109,10 @@ function JobRow({ job, onPress, t }: { job: Job; onPress: () => void; t: T }) {
   );
 }
 
-function stageOf(job: Job, t: T): string {
-  if (job.status === 'Failed') return job.reason ?? 'failed';
-  if (job.status === 'Completed') return 'done';
-  return job.stage ?? job.status ?? '';
+// What the badge does not already say: why it stopped, or where a remote worker has got to.
+function stageOf(job: Job): string | null | undefined {
+  if (job.status === 'Failed' || job.status === 'AwaitingSizeReview') return job.errorMessage;
+  return job.status === 'Leased' ? job.remoteStage : null;
 }
 
 function jobTone(status?: string): 'error' | 'success' | 'active' {

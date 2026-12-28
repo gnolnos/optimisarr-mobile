@@ -6,6 +6,9 @@ import type { Job } from './api/types';
 export type RootStackParamList = {
   Tabs: undefined;
   JobDetail: { jobId: number; job?: Job };
+  Libraries: undefined;
+  Library: { libraryId: number; name: string };
+  Schedule: undefined;
 };
 
 export type TabParamList = {
@@ -15,6 +18,11 @@ export type TabParamList = {
   Workers: undefined;
   Settings: undefined;
 };
+
+export type StatusScreenProps = CompositeScreenProps<
+  BottomTabScreenProps<TabParamList, 'Status'>,
+  NativeStackScreenProps<RootStackParamList>
+>;
 
 export type JobsScreenProps = CompositeScreenProps<
   BottomTabScreenProps<TabParamList, 'Jobs'>,

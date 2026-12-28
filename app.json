@@ -13,6 +13,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "vn.long.optimisarr",
       "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Optimisarr cần mạng nội bộ để kết nối tới server của bạn.",
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
         }
@@ -20,7 +21,6 @@
     },
     "android": {
       "package": "vn.long.optimisarr",
-      "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "backgroundColor": "#0f1115",
         "foregroundImage": "./assets/android-icon-foreground.png"
@@ -30,7 +30,15 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-video"
+      "expo-video",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
     ]
   }
 }

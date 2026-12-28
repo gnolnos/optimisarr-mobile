@@ -5,7 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Text } from 'react-native';
 import type { RootStackParamList, TabParamList } from './src/nav';
 import { C } from './src/theme';
-import { LanguageProvider } from './src/i18n';
+import { LanguageProvider, useLang } from './src/i18n';
 import { JobsProvider } from './src/state/JobsContext';
 
 import StatusScreen from './src/screens/StatusScreen';
@@ -14,6 +14,9 @@ import ApproveScreen from './src/screens/ApproveScreen';
 import WorkersScreen from './src/screens/WorkersScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import JobDetailScreen from './src/screens/JobDetailScreen';
+import LibrariesScreen from './src/screens/LibrariesScreen';
+import ScheduleScreen from './src/screens/ScheduleScreen';
+import LibraryScreen from './src/screens/LibraryScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<TabParamList>();
@@ -54,17 +57,34 @@ function Tabs() {
   );
 }
 
+// Inside LanguageProvider, so the native headers follow the language switch too.
+function Root() {
+  const { t } = useLang();
+  return (
+    <NavigationContainer theme={darkTheme}>
+      <StatusBar style="light" />
+      <Stack.Navigator
+        screenOptions={{
+          headerStyle: { backgroundColor: C.card },
+          headerTintColor: C.text,
+          headerBackButtonDisplayMode: 'minimal',
+        }}
+      >
+        <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
+        <Stack.Screen name="JobDetail" component={JobDetailScreen} options={{ title: t('jd_title') }} />
+        <Stack.Screen name="Libraries" component={LibrariesScreen} options={{ title: t('lib_title') }} />
+        <Stack.Screen name="Library" component={LibraryScreen} options={({ route }) => ({ title: route.params.name })} />
+        <Stack.Screen name="Schedule" component={ScheduleScreen} options={{ title: t('sch_title') }} />
+      </Stack.Navigator>
+    </NavigationContainer>
+  );
+}
+
 export default function App() {
   return (
     <LanguageProvider>
       <JobsProvider>
-      <NavigationContainer theme={darkTheme}>
-        <StatusBar style="light" />
-        <Stack.Navigator screenOptions={{ headerStyle: { backgroundColor: C.card }, headerTintColor: C.text }}>
-          <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
-          <Stack.Screen name="JobDetail" component={JobDetailScreen} options={{ title: 'Chi tiết job' }} />
-        </Stack.Navigator>
-      </NavigationContainer>
+        <Root />
       </JobsProvider>
     </LanguageProvider>
   );

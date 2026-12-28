@@ -13,7 +13,7 @@ import {
 import type { SystemMetrics, Worker, WorkerPairingCode } from '../api/types';
 import { C } from '../theme';
 import { baseName } from './_fmt';
-import { useLang } from '../i18n';
+import { fill, useLang } from '../i18n';
 import ScreenHeader from '../components/ScreenHeader';
 
 export default function WorkersScreen() {
@@ -71,8 +71,8 @@ export default function WorkersScreen() {
 
   const setDrain = (w: Worker) => {
     const msg = !w.drainRequestedAt
-      ? t('wk_drain_q').replace('{name}', `"${w.name}"`)
-      : t('wk_resume_q').replace('{name}', `"${w.name}"`);
+      ? fill(t, 'wk_drain_q', { name: w.name })
+      : fill(t, 'wk_resume_q', { name: w.name });
     Alert.alert(t('c_confirm'), msg, [
       { text: t('c_cancel'), style: 'cancel' },
       {
@@ -90,7 +90,7 @@ export default function WorkersScreen() {
   };
 
   const revoke = (w: Worker) => {
-    Alert.alert(t('c_confirm'), t('wk_lock_q').replace('{name}', `"${w.name}"`) + '?', [
+    Alert.alert(t('c_confirm'), fill(t, 'wk_lock_q', { name: w.name }), [
       { text: t('c_cancel'), style: 'cancel' },
       {
         text: t('c_lock'),

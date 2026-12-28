@@ -13,10 +13,9 @@ import {
 import type { Job } from '../api/types';
 import type { RootStackParamList } from '../nav';
 import { C } from '../theme';
-import { bytes } from '../ui';
+import { ACTIVE, bytes, PROCESSING } from '../ui';
 import { baseName } from './_fmt';
 import { useLang } from '../i18n';
-import ScreenHeader from '../components/ScreenHeader';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'JobDetail'>;
 
@@ -68,7 +67,7 @@ export default function JobDetailScreen({ route }: Props) {
 
   const showLog = async () => {
     try {
-      setLog(await jobLog(jobId));
+      setLog((await jobLog(jobId)) || t('jd_log_empty'));
     } catch (e) {
       Alert.alert(t('c_error'), e instanceof Error ? e.message : String(e));
     }
@@ -81,26 +80,37 @@ export default function JobDetailScreen({ route }: Props) {
 
   return (
     <View style={styles.page}>
-      <ScreenHeader title={`Job #${j.id}`} />
       <ScrollView contentContainerStyle={styles.body}>
-        <Text style={styles.id}>Job #{j.id} · {j.status ?? '…'}</Text>
-        <Text style={styles.title}>{baseName(j.relativePath) ?? j.title ?? t('untitled')}</Text>
+        <Text style={styles.id}>Job #{j.id} · {t(`js_${j.status}`)}</Text>
+        <Text style={styles.title}>{baseName(j.relativePath) || t('untitled')}</Text>
         <Text style={styles.meta}>{t('jd_encoder')} {j.videoEncoder ?? '—'} · {t('jd_worker')} {j.workerName ?? 'server'}</Text>
         <Text style={styles.meta}>
           {bytes(j.sourceSizeBytes)} → {bytes(j.outputSizeBytes)}
         </Text>
-        {typeof j.progress === 'number' ? (
+        {typeof j.progress === 'number' && PROCESSING.includes(j.status) ? (
           <Text style={styles.meta}>{t('jd_progress')} {Math.round(j.progress * 100)}%</Text>
         ) : null}
-        {j.reason ? <Text style={styles.reason}>{t('jd_note')}: {j.reason}</Text> : null}
+        {j.errorMessage ? <Text style={styles.reason}>{t('jd_note')}: {j.errorMessage}</Text> : null}
+        {err ? <Text style={styles.stale}>{t('jd_load_err')}: {err}</Text> : null}
 
+        {/* Only what the server accepts for this state: anything else is refused with an error. */}
         <View style={styles.btnGrid}>
-          <ActionButton label={t('jd_cancel')} disabled={busy !== null} onPress={() => run('cancel', () => cancelJob(j.id), t('jd_cancel') + '?')} />
-          <ActionButton label={t('jd_retry')} disabled={busy !== null} onPress={() => run('retry', () => retryJob(j.id, false))} />
-          <ActionButton label={t('jd_preflight')} disabled={busy !== null} onPress={() => run('preflight', () => approveSizePreflight(j.id))} />
-          <ActionButton label={t('jd_accept')} disabled={busy !== null} onPress={() => run('accept', () => acceptBelowTarget(j.id, j.executionAttempt ?? 1))} />
+          {j.status === 'ReadyToReplace' && !j.finalizing ? (
+            <ActionButton label={t('jd_replace')} primary disabled={busy !== null} onPress={() => run('replace', () => replaceJob(j.id), t('jd_replace_q'))} />
+          ) : null}
+          {j.status === 'AwaitingSizeReview' ? (
+            <ActionButton label={t('jd_preflight')} primary disabled={busy !== null} onPress={() => run('preflight', () => approveSizePreflight(j.id))} />
+          ) : null}
+          {j.status === 'Failed' && j.belowTarget?.eligible && j.executionAttempt != null ? (
+            <ActionButton label={t('jd_accept')} disabled={busy !== null} onPress={() => run('accept', () => acceptBelowTarget(j.id, j.executionAttempt!), t('jd_accept_q'))} />
+          ) : null}
+          {j.status === 'Failed' || j.status === 'Cancelled' ? (
+            <ActionButton label={t('jd_retry')} disabled={busy !== null} onPress={() => run('retry', () => retryJob(j.id, false))} />
+          ) : null}
+          {ACTIVE.includes(j.status) && !j.finalizing ? (
+            <ActionButton label={t('jd_cancel')} disabled={busy !== null} onPress={() => run('cancel', () => cancelJob(j.id), t('jd_cancel') + '?')} />
+          ) : null}
           <ActionButton label={t('jd_log')} onPress={showLog} />
-          <ActionButton label={t('jd_replace')} primary dangerous disabled={busy !== null} onPress={() => run('replace', () => replaceJob(j.id), t('jd_replace') + '?')} />
         </View>
 
         {log ? (
@@ -118,16 +128,14 @@ function ActionButton({
   label,
   onPress,
   primary,
-  dangerous,
   disabled,
 }: {
   label: string;
   onPress: () => void;
   primary?: boolean;
-  dangerous?: boolean;
   disabled?: boolean;
 }) {
-  const bg = primary ? (dangerous ? C.bad : C.accent) : C.card;
+  const bg = primary ? C.accent : C.card;
   return (
     <Pressable
       style={[styles.btn, { backgroundColor: bg, opacity: disabled ? 0.4 : 1 }]}
@@ -142,7 +150,8 @@ function ActionButton({
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: C.bg },
   err: { color: C.bad, fontSize: 13.5, marginTop: 80, paddingHorizontal: 24, textAlign: 'center' },
-  body: { padding: 16, paddingTop: 4 },
+  stale: { color: C.bad, fontSize: 12.5, marginTop: 8 },
+  body: { padding: 16 },
   id: { color: C.accent, fontSize: 13, fontWeight: '700' },
   title: { color: C.text, fontSize: 18, fontWeight: '700', marginTop: 4 },
   meta: { color: C.muted, fontSize: 13.5, marginTop: 6 },

@@ -5,6 +5,8 @@ const JSON_METHODS = new Set(['POST', 'PUT', 'PATCH']);
 export interface ApiOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
   body?: unknown;
+  // 'text' returns the body untouched, for endpoints that serve plain text (the job log).
+  as?: 'json' | 'text';
 }
 
 export class ApiError extends Error {
@@ -54,6 +56,7 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
     return undefined as T;
   }
   const text = await res.text();
+  if (opts.as === 'text') return text as T;
   if (!text) return undefined as T;
   return JSON.parse(text) as T;
 }

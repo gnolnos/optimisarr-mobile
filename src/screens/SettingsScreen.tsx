@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { getBaseUrl, getMode, getToken, setBaseUrl, setMode, setToken, type NetMode } from '../config';
+import { getBaseUrl, getMode, getToken, saveConnection, type NetMode } from '../config';
 import { queueStatus } from '../api/endpoints';
 import { ApiError } from '../api/client';
 import { C } from '../theme';
@@ -36,11 +36,7 @@ export default function SettingsScreen() {
   const isHttps = /^https:\/\//i.test(url.trim());
   const tokenMissing = token.trim().length === 0;
 
-  const persist = async () => {
-    await setBaseUrl(url);
-    await setToken(token);
-    await setMode(mode);
-  };
+  const persist = () => saveConnection(url, token, mode);
 
   const guarded = (next: () => void): void => {
     const trimmed = url.trim();

@@ -32,6 +32,22 @@ export async function setToken(token: string): Promise<void> {
   await AsyncStorage.setItem(KEY_TOKEN, token.trim());
 }
 
+// The live job feed holds a connection to one server, so it has to hear about a new address or token.
+const listeners = new Set<() => void>();
+export function onConnectionChange(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}
+
+export async function saveConnection(url: string, token: string, mode: NetMode): Promise<void> {
+  await setBaseUrl(url);
+  await setToken(token);
+  await setMode(mode);
+  listeners.forEach((cb) => cb());
+}
+
 export async function isConfigured(): Promise<boolean> {
   return (await getBaseUrl()).length > 0;
 }
