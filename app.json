@@ -20,7 +20,7 @@
       }
     },
     "android": {
-      "package": "vn.long.optimisarr",
+      "package": "vn.optimisarr.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#0f1115",
         "foregroundImage": "./assets/android-icon-foreground.png"
